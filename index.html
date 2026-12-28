@@ -1019,20 +1019,40 @@
         gltfLoader.load(
           blobUrl,
           (gltf) => {
-            const dancer = gltf.scene;
-            const box = new THREE.Box3().setFromObject(dancer);
-            const size = new THREE.Vector3(); box.getSize(size);
+            const raw = gltf.scene;
+            const wrapper = new THREE.Group();
+            wrapper.add(raw);
+
+            // Step 1: Age matrix update kore real size bar kora
+            raw.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(raw);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+
+            // Step 2: Jodi box size thik na hoy ba model khub boro hoy, tahole force choto scale
             const maxDim = Math.max(size.x, size.y, size.z);
-            const targetHeight = 1.95;
-            dancer.scale.setScalar(maxDim > 0 ? targetHeight / maxDim : 1);
+            const targetHeight = 1.65; // Garir pashe perfect height
+            const safeScale = (maxDim > 0 && isFinite(maxDim)) ? (targetHeight / maxDim) : 0.01;
+            raw.scale.setScalar(safeScale);
 
-            const sb = new THREE.Box3().setFromObject(dancer);
-            dancer.position.set(2.4, -sb.min.y, 0.8);
-            dancer.rotation.y = -0.35;
-            scene.add(dancer);
+            // Step 3: Abar matrix update kore pa-ta ekdom ground-e (y = 0) bosano
+            raw.updateMatrixWorld(true);
+            const sb = new THREE.Box3().setFromObject(raw);
+            const center = new THREE.Vector3();
+            sb.getCenter(center);
 
+            raw.position.x -= center.x;
+            raw.position.z -= center.z;
+            raw.position.y -= sb.min.y;
+
+            // Step 4: Garir dan pashe rakha (bump na kore)
+            wrapper.position.set(2.3, 0, 0.7);
+            wrapper.rotation.y = -0.35;
+            scene.add(wrapper);
+
+            // Step 5: Dance animation play (loop)
             if (gltf.animations && gltf.animations.length > 0) {
-              dancerMixer = new THREE.AnimationMixer(dancer);
+              dancerMixer = new THREE.AnimationMixer(raw);
               const action = dancerMixer.clipAction(gltf.animations[0]);
               action.setLoop(THREE.LoopRepeat);
               action.play();
@@ -1044,6 +1064,7 @@
       } catch (e) { console.warn('Dancer offline cache error:', e); }
     }
     loadLobbyDancer();
+      
 
     // ==================== RACE-CONDITION FREE VEHICLE LOADER ====================
     let currentCarMesh = null;
